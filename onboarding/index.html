@@ -448,6 +448,12 @@ input:focus,textarea:focus{outline:none;border-color:var(--ink);background:var(-
 .fmt-opt input:focus-visible+.card{outline:3px solid var(--violet);outline-offset:3px}
 .field[data-k="fldXgGp8T3lGtDjAq"]{display:none}
 .intake.ip .field[data-k="fldXgGp8T3lGtDjAq"]{display:flex}
+.portal-ready{background:var(--sun);border:var(--edge);border-radius:20px;padding:20px 22px;display:flex;flex-direction:column;gap:8px}
+.portal-ready h3{margin:4px 0 0;font-size:22px}
+.portal-ready p{margin:0}
+.portal-ready .pr-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;background:var(--card);border:var(--edge);border-radius:12px;padding:8px 12px;font-size:14.5px}
+.portal-ready .pr-row span{color:var(--muted);min-width:72px}
+.portal-ready .pr-row a,.portal-ready .pr-row b{font-weight:700;word-break:break-all;color:var(--ink)}
 .next-seed{font-size:13.5px;background:rgba(255,255,255,.6);border:1px dashed rgba(31,31,31,.45);border-radius:12px;padding:8px 12px}
 @media (max-width:620px){.fmt-opts{grid-template-columns:minmax(0,1fr)}.fmt-opt .card{flex-direction:row;align-items:center}.fmt-opt .card img,.fmt-opt .card .ico{width:84px;flex:none}}
 
@@ -1063,6 +1069,13 @@ input:focus,textarea:focus{outline:none;border-color:var(--ink);background:var(-
             <li data-w="hands"><span class="ck"><svg viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b>You're in good hands</b><span>The team behind 1 billion+ views and videos for Heifer International, Lions Clubs and Search for Common Ground.</span></div></li>
           </ul>
           <div style="display:flex;flex-direction:column;gap:12px">
+            <div class="portal-ready" id="portal-ready" hidden>
+              <span class="pill" style="background:var(--card)">Your client portal</span>
+              <h3>Your portal is ready</h3>
+              <p>Every video, brief and report lives here. Bookmark it and share it with your team.</p>
+              <p class="pr-row"><span>Address</span><a id="pr-url" href="#" target="_blank" rel="noopener"></a></p>
+              <p class="pr-row"><span>Passcode</span><b id="pr-code"></b></p>
+            </div>
             <div class="next-card">
               <span class="pill" style="background:var(--card)">Next step</span>
               <h3>Book your kickoff call with your producer</h3>
@@ -1071,6 +1084,7 @@ input:focus,textarea:focus{outline:none;border-color:var(--ink);background:var(-
               <a class="btn btn-ink" id="kickoff" href="https://calendly.com/ayh-npo/happy-date" target="_blank" rel="noopener">Pick a time<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
             </div>
             <div class="tools">
+              <a class="tool" id="portal-tool" href="https://onboarding.happyproductions.video/portal/" target="_blank" rel="noopener"><span class="dotrow"><i style="background:var(--st-review)"></i><i style="background:var(--st-needs)"></i><i style="background:var(--st-approved)"></i></span><b>Your client portal</b>Your videos, briefs and Impact Report in one place.</a>
               <a class="tool" id="board-link" href="https://happyproductions.monday.com" target="_blank" rel="noopener"><span class="dotrow"><i style="background:var(--st-review)"></i><i style="background:var(--st-needs)"></i><i style="background:var(--st-approved)"></i></span><b>Your Monday board</b>Where every video lands for your review.<span class="board-note" id="board-note" hidden></span></a>
               <div class="tool"><span class="dotrow"><i style="background:var(--fio-accent)"></i><i style="background:var(--fio-mark)"></i></span><b>Frame.io</b>Opens from each video's Watch Video link.</div>
             </div>
@@ -1113,6 +1127,7 @@ const VO_VER = '20261019b';  // bump whenever the vo/ MP3s change
 const ASSET = '';  // base URL for the vo/ folder if the MP3s are hosted elsewhere
 const WEBHOOK = 'https://hooks.airtable.com/workflows/v1/genericWebhook/appreW2VAnC7Uj2Lj/wflLbeYqDMUI3UzQg/wtrlfiLtSq5G3jMLJ';
 // Same answers also queue the client's first 5 videos in Video Requests (Airtable automation "Onboarding form → first 5 Video Requests").
+const PORTAL_CREATE = '/api/portal/create';  // makes the client portal (Airtable "Agency Agent" base, Portals table)
 const QUEUE_WEBHOOK = 'https://hooks.airtable.com/workflows/v1/genericWebhook/appfRWVuUInEfhINj/wflOJ7ylrHOU67hZg/wtrrecpeOcPtoJ6nU';
 // Omega creates the client's own Monday board when the form is sent; "Your Monday board" then opens it.
 const BOARD_API = 'https://api.happyproductions.me/onboarding/monday-board';
@@ -1800,13 +1815,60 @@ $('#intake').addEventListener('submit', async e => {
     if (IN_PREVIEW) preview = true;
     else { sending = false; $('#send').disabled = false; st.className = 'form-status bad'; st.textContent = 'We couldn’t send that. Check your connection and try again, or call us at (475) 223-0430.'; return; }
   }
+  if (!preview) {
+    // Make the client portal right now, so it's ready before they book their kickoff call.
+    try {
+      const answers = F.filter(f => f.np && data[f.k]).map(f => `${f.np[0]}: ${[].concat(data[f.k]).join(', ')}`).join('\n');
+      const pr = await fetch(PORTAL_CREATE, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
+        org: data.fldDnLjM6i7pVOu82 || '', contact: data.fld6F9Z1IVRp6lYmZ || '', email: data.fldnMsquTbEC5KCYb || '', phone: data.fld6SXlr3Se4N1Cap || '',
+        website: data.fldgcOwDSmdZyDhx3 || '', prod: S.prod, promo: S.promo, payload: JSON.stringify(data), answers }) });
+      if (pr.ok) { const pj = await pr.json(); if (pj && pj.url) S.portal = { url: pj.url, slug: pj.slug, passcode: pj.passcode, name: data.fld6F9Z1IVRp6lYmZ || '', email: data.fldnMsquTbEC5KCYb || '' }; }
+    } catch (err) { /* the team can still make the portal by hand */ }
+  }
   sending = false; $('#send').disabled = false; st.textContent = 'Sent. Your producer has it.';
-  S.unlocked = true; S.sentAt = Date.now(); save();
+  S.unlocked = true; S.sentAt = Date.now(); save(); portalSync();
   if (!IN_PREVIEW) startBoard({ request_id: newRequestId(), org_name: data.fldDnLjM6i7pVOu82 || '', contact_name: data.fld6F9Z1IVRp6lYmZ || '', contact_email: data.fldnMsquTbEC5KCYb || '' });
   $('#preview-note').hidden = !preview;
   go(PORTAL);
 });
 
+/* ===== client portal + kickoff booking ===== */
+function portalSync() {
+  const p = S.portal; const card = $('#portal-ready'); if (!card) return;
+  card.hidden = !p;
+  if (!p) return;
+  $('#pr-url').href = p.url; $('#pr-url').textContent = p.url.replace(/^https:\/\//, '');
+  $('#pr-code').textContent = p.passcode;
+  const t = $('#portal-tool'); if (t) t.href = p.url;
+}
+let calLoading = null;
+function loadCalendly() {
+  if (window.Calendly) return Promise.resolve(true);
+  if (calLoading) return calLoading;
+  calLoading = new Promise(res => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://assets.calendly.com/assets/external/widget.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = 'https://assets.calendly.com/assets/external/widget.js'; js.async = true;
+    js.onload = () => res(!!window.Calendly); js.onerror = () => res(false); document.head.appendChild(js);
+    setTimeout(() => res(!!window.Calendly), 6000);
+  });
+  return calLoading;
+}
+$('#kickoff').addEventListener('click', async e => {
+  if (IN_PREVIEW) return;  // plain link inside Claude previews
+  e.preventDefault();
+  const url = $('#kickoff').href;
+  const ok = await loadCalendly();
+  if (!ok) { window.open(url, '_blank', 'noopener'); return; }
+  const p = S.portal || {};
+  window.Calendly.initPopupWidget({ url, prefill: { name: p.name || S.draft.fld6F9Z1IVRp6lYmZ || '', email: p.email || S.draft.fldnMsquTbEC5KCYb || '' }, utm: { utmSource: 'onboarding', utmContent: p.slug || '' } });
+});
+window.addEventListener('message', e => {
+  if (e.origin !== 'https://calendly.com' || !e.data || e.data.event !== 'calendly.event_scheduled') return;
+  S.booked = Date.now(); save();
+  if (S.portal && S.portal.url) setTimeout(() => { location.href = S.portal.url + '?welcome=1'; }, 1800);
+});
+
+/* ===== boot: Claire starts right away ===== */
 /* ===== the client's own Monday board =====
    Omega (api.happyproductions.me) creates it from the client board template and invites the contact.
    While it's being made, "Your Monday board" opens a tab that says so and moves to the board when it's ready.
@@ -1886,7 +1948,7 @@ $('#board-link').addEventListener('click', e => {
 });
 
 /* ===== boot: Claire starts right away ===== */
-renderForm(); ipToggle(); monRender(); fioReset();
+renderForm(); ipToggle(); monRender(); fioReset(); portalSync();
 renderBoard();
 if (S.board && S.board.req && S.board.status !== 'ready' && !IN_PREVIEW) {
   // Came back before the board was ready, or it failed last time: ask Omega again (it never makes a second board).
