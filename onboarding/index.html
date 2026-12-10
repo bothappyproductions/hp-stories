@@ -1821,6 +1821,7 @@ function renderBoard() {
   const b = S.board || {};
   a.href = b.status === 'ready' && b.url ? b.url : MONDAY_HOME;
   const msg = b.status === 'pending' ? 'Claire is setting up your board…'
+    : b.status === 'ready' && b.invited === false ? 'Your board is ready. Your producer will send your Monday invite by email.'
     : b.status === 'ready' ? 'Ready. The first time, accept the Monday invite we emailed you.'
     : b.status === 'failed' ? 'Your producer will send your Monday invite by email.' : '';
   note.textContent = msg; note.hidden = !msg;
@@ -1842,7 +1843,10 @@ async function pollBoard() {
   boardBusy = false;
   if (S.board !== b) return;
   if (res && res.ok && out && out.status === 'ready' && out.board_url) {
-    b.status = 'ready'; b.url = out.board_url; save(); renderBoard(); boardTabTo(b.url); return;
+    b.status = 'ready'; b.url = out.board_url; b.invited = out.invited !== false; save(); renderBoard();
+    if (b.invited) boardTabTo(b.url);
+    else { const w = boardTab; boardTab = null; if (w && !w.closed) boardTabWrite(w, 'Your board is ready', 'Your producer will send your Monday invite by email. Once you accept it, your board is here:', b.url); }
+    return;
   }
   if (res && res.status !== 202 && ((out && out.status === 'failed') || (res.status >= 400 && res.status < 500))) { boardFailed(); return; }
   if (!res || res.status >= 500) b.errors = (b.errors || 0) + 1;
@@ -1888,8 +1892,9 @@ $('#board-link').addEventListener('click', e => {
 /* ===== boot: Claire starts right away ===== */
 renderForm(); ipToggle(); monRender(); fioReset();
 renderBoard();
-if (S.board && S.board.req && S.board.status !== 'ready' && !IN_PREVIEW) {
-  // Came back before the board was ready, or it failed last time: ask Omega again (it never makes a second board).
+if (S.board && S.board.req && (S.board.status !== 'ready' || S.board.invited === false) && !IN_PREVIEW) {
+  // Came back before the board was ready, it failed, or the invite didn't go through:
+  // ask Omega again (it never makes a second board, and it retries the invite).
   Object.assign(S.board, { status: 'pending', started: Date.now(), errors: 0 }); save(); renderBoard(); pollBoard();
 }
 const startAt = S.done ? PORTAL : Math.min(S.step || 0, PORTAL);
